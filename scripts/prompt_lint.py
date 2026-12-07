@@ -19,6 +19,10 @@ Replaces prose-only rules from SKILL.md and playbook/21-23 with executable check
   H3-12  GEO_LAYOUT_PURITY         GEO SPATIAL LAYOUT <= 4 lines, has spatial anchors, zero character action verbs
   H3-13  SINGLE_SUBJECT_CONTACT    Single-subject close-up cannot depict choking/grabbing another person's body
   H3-14  CROSS_SEG_POSE_LOCK       Supine/lying tail cannot be followed by standing/walking-from-afar head without cut bridge
+  H3-15  UNUSED_MOUNTED_REF        Every mounted ref in jobs.json (1..N) must be cited as <Picture k> in the prompt
+  H3-16  EMBEDDED_INTERNAL_CUT     Single [Shot N] must not embed 'cutting to/into' or 'cuts to' (split into new [Shot])
+  H3-17  RAW_NEGATIVE_ANCHOR       Dialogue segment should include positive 35mm bottom-frame-edge anchor (anti-subtitle)
+  H3-18  MICRO_EXPRESSION_ANCHOR   Dialogue segment should bind '<emotion> micro expressions' for restrained acting
 
 Usage:
   python3 scripts/prompt_lint.py <prompt.md|prompt.txt|jobs.json|dir>... [--audio-mode sfx-only|dry-stem|native-bgm] [--json]
@@ -197,6 +201,9 @@ TRANSITION_BRIDGE_RE = re.compile(r"\b(?:match\s+cut|flash\s+wipe|lightning\s+fl
 
 WIDE_SCENE_REF_RE = re.compile(r"(?:^|[/_\-])(?:S\d+|N-[A-Z0-9]+).*(?:WIDE|DECK|HOLD|HELM|HALL|PROW|EXT|INT)", re.I)
 SCENE_REF_ID_RE = re.compile(r"(?:^|[/_\-])(?:S\d{2}|N-[A-Z0-9\-]+)", re.I)
+EMBEDDED_CUT_RE = re.compile(r"\b(?:cutting\s+(?:to|into)|cuts\s+to|hard\s+cuts?\s+to)\b", re.I)
+RAW_BOTTOM_ANCHOR_RE = re.compile(r"bottom\s+frame\s+edge|lower\s+frame\s+edge", re.I)
+MICRO_EXPR_RE = re.compile(r"\bmicro[- ]expressions?\b", re.I)
 
 
 def strip_dialogue(text: str) -> str:
@@ -302,6 +309,15 @@ def lint_prompt_text(
             report.add("H3-08", Severity.ERROR, target, f"Mounted {len(wide_refs)} conflicting wide-scene refs simultaneously ({', '.join(wide_refs)}).")
         if inferred_scene_ref is None:
             inferred_scene_ref = bool(scene_refs or wide_refs)
+        # H3-15: Every mounted ref (1..N) must be cited as <Picture idx> in the prompt
+        for idx, ref_name in enumerate(refs, 1):
+            if not re.search(rf"<Picture\s+{idx}\b", en_text, re.I):
+                report.add(
+                    "H3-15",
+                    Severity.ERROR,
+                    target,
+                    f"Mounted ref #{idx} ('{ref_name}') is never cited as <Picture {idx}> in prompt; either bind it or unmount it.",
+                )
     if ref_image_size is not None and str(ref_image_size).lower() != "max":
         report.add("H3-08", Severity.ERROR, target, f"ref_image_size='{ref_image_size}' (must be 'max' so portrait refs carry fine detail).")
 
@@ -342,6 +358,17 @@ def lint_prompt_text(
         # H3-13: Single-subject close-up contact
         if SINGLE_CU_RE.search(shot_outside) and CONTACT_VERB_RE.search(shot_outside) and not TWO_SHOT_RE.search(shot_outside):
             report.add("H3-13", Severity.ERROR, loc, "Single-subject close-up depicts choking/grabbing contact without both subjects in frame (<0.8m two-shot required; prevents self-choking artifact).")
+        # H3-16: Embedded internal cut inside a single [Shot N]
+        cut_m = EMBEDDED_CUT_RE.search(shot_outside)
+        if cut_m:
+            report.add("H3-16", Severity.ERROR, loc, f"Embedded cut '{cut_m.group(0)}' inside a single [Shot {shot_no}]; split into separate [Shot] blocks.")
+
+    # H3-17 & H3-18: Dialogue segment anti-subtitle bottom anchor & micro-expressions cue
+    if DIALOGUE_TAG_RE.search(en_text):
+        if not RAW_BOTTOM_ANCHOR_RE.search(outside_dialogue):
+            report.add("H3-17", Severity.WARN, target, "Dialogue segment lacks clean bottom/lower frame edge positive anchor to reduce baked-in subtitles.")
+        if not MICRO_EXPR_RE.search(outside_dialogue):
+            report.add("H3-18", Severity.WARN, target, "Dialogue segment lacks '<emotion> micro expressions' anchor for restrained H3 facial acting.")
 
     # H3-12: GEO SPATIAL LAYOUT purity
     gm = GEO_BLOCK_RE.search(outside_dialogue)

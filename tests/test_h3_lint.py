@@ -25,7 +25,7 @@ Center: rain-darkened oak table bolted to deck planks.
 Screen-right: iron-bolted hatchway opening toward cold storm indigo.
 180-degree camera axis locked front-side, single amber key light screen-left.
 
-[Shot 1 00.0s-05.0s] Immediate live framing on <Picture 1> leaning over the oak table with cool mocking micro expressions, handheld 35mm camera rolling with ocean swells: her eyes hold <Picture 2>'s gaze, fingers sliding a compact palm-sized 7cm iron half-tablet across damp grain, lip corner twitching as she rasps in <Audio 1>: <d>[Chinese] 喘气，就闻着了。</d> Her gaze stays locked on him.
+[Shot 1 00.0s-05.0s] Immediate live framing on <Picture 1> leaning over the oak table inside <Picture 3> with cool mocking micro expressions, handheld 35mm camera rolling with ocean swells: her eyes hold <Picture 2>'s gaze, fingers sliding a compact palm-sized 7cm iron half-tablet across damp grain, lip corner twitching as she rasps in <Audio 1>: <d>[Chinese] 喘气，就闻着了。</d> Her gaze stays locked on him.
 
 [Shot 2 05.0s-10.0s] 85mm over-the-shoulder close-up of <Picture 2> at screen-left, <Picture 1>'s wet shoulder blurred at the right foreground edge, tense alarmed micro expressions: jaw tightens, throat swallows in flickering firelight, thumb pressing onto blank damp parchment before lifting away to reveal a fresh crimson seal mark.
 
@@ -170,6 +170,27 @@ class PromptLintTests(unittest.TestCase):
     def test_preflight_has_no_hardcoded_show_cast(self) -> None:
         src = (ROOT / "scripts" / "preflight.py").read_text(encoding="utf-8")
         self.assertNotIn("Wren|Lucien|Owen", src)
+
+    def test_h3_15_to_18_ablation_failure_modes_enforced(self) -> None:
+        # H3-15: Mounted ref #3 uncited in prompt
+        rep15 = pl.LintReport()
+        uncited = make_clean_prompt().replace("inside <Picture 3> ", "")
+        pl.lint_prompt_text(uncited, "uncited.md", rep15, refs=["C01.png", "C02.png", "S02-HOLD.png"], ref_image_size="max")
+        self.assertIn("H3-15", {f.code for f in rep15.errors})
+
+        # H3-16: Embedded internal cut inside a single [Shot]
+        rep16 = pl.LintReport()
+        emb = make_clean_prompt().replace("Her gaze stays locked on him.", "cutting into an 85mm close-up of her eyes.")
+        pl.lint_prompt_text(emb, "emb.md", rep16)
+        self.assertIn("H3-16", {f.code for f in rep16.errors})
+
+        # H3-17 & H3-18: Dialogue segment missing bottom anchor and micro expressions
+        rep17 = pl.LintReport()
+        bare = make_clean_prompt().replace("bottom frame edge", "dark timber").replace("micro expressions", "stare")
+        pl.lint_prompt_text(bare, "bare.md", rep17)
+        wcodes = {f.code for f in rep17.warnings}
+        self.assertIn("H3-17", wcodes)
+        self.assertIn("H3-18", wcodes)
 
     def test_h3_13_single_subject_contact_blocked(self) -> None:
         rep = pl.LintReport()
