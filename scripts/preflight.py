@@ -114,7 +114,12 @@ if __name__ == "__main__":
         sd = [f for f in os.listdir(os.path.join(PIPE, "scripts_fixed")) if f.startswith(ep + "_")] if os.path.isdir(os.path.join(PIPE, "scripts_fixed")) else []
         pp = os.path.join(PIPE, "episodes", ep, "plan.json")
         if not sd or not os.path.isfile(pp): continue
-        tags = set(re.findall(r"(?:Wren|Lucien|Owen|Tyler|Beckett|Sloane)=(C\d\d-[A-Z\-]+)", open(os.path.join(PIPE, "scripts_fixed", sd[0]), encoding="utf-8").read()))
+        cast_names = sorted({
+            n for v in cast.values() if isinstance(v, dict)
+            for n in ([v.get("name"), v.get("name_en")] + list(v.get("aliases", []))) if n
+        }, key=len, reverse=True)
+        name_pat = "|".join(re.escape(n) for n in cast_names) if cast_names else r"[A-Za-z\u4e00-\u9fff]+"
+        tags = set(re.findall(rf"(?:{name_pat})=(C\d\d-[A-Z0-9\-]+)", open(os.path.join(PIPE, "scripts_fixed", sd[0]), encoding="utf-8").read()))
         plan = json.load(open(pp, encoding="utf-8"))
         usedc = {r[2] for s in plan["segments"] for r in s.get("refs", []) if len(r) > 2 and r[2] and r[2].startswith("C")}
         miss = tags - usedc

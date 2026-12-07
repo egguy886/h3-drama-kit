@@ -10,7 +10,7 @@
   - [v2.0 新增] 常规叙事/动作镜时长 <2.0s（纯单次打击镜与首秒静默锁位帧除外）
   - [v2.0 新增] 未挂载对应人物母图却写了额外人影/黑影（silhouette / dark figure 等）
   - [v2.0 新增] 同一集内不同物理子空间共用同一张固定构图场景母图（未标 same_room_ok=True）
-  - [v2.0 新增] 尸体/无头躯干/装昏状态未在镜头内写死 'completely frozen motionless, zero breathing or swaying'
+  - [v3.6 升级] 禁用僵化死锁词（completely frozen / dead still / lips pressed shut），并拦截 v3.4-v3.6 穿帮词（左右脸痣、假紫脖圈、复数克隆群演、快攻 slow）
   - [v2.0 新增] 同处铁栅/隔断外侧的双人正反打把铁栅夹在两人中间（一镜前景隔栏、一镜抓栏杆，导致内外错位）
 """
 import json, os, re, sys
@@ -210,9 +210,9 @@ def break_lint(ep, plan, warns, errs=None):
             en = sh["en"]; where = f"{ep} Seg{sid} 镜{k}（{sh['storyboard_cn'][:24]}）"
             if RELAY.search(en):
                 continue
-            # v2.0 豁免尸体/无头躯干/装昏镜头的静止锁，只对活人误用 frozen 告警
-            if FROZEN.search(en) and WHO.search(en) and not CORPSE_OR_STILL.search(en):
-                warns.append(f"{where}：活人角色写了 “{FROZEN.search(en).group(0)}”，H3 会把运镜拖掉约 80%；活人改成站着、呼吸、眨眼、轻微换重心（仅尸体/装昏用 completely frozen motionless）")
+            # v3.6: 废除 completely frozen motionless 死锁（该词砍运镜行程并产生木偶感）；对所有活人/昏迷镜头禁用 stiff freeze 词，昏迷改用 limp heavy unconscious weight
+            if FROZEN.search(en) and WHO.search(en):
+                warns.append(f"{where}：写了僵化词 “{FROZEN.search(en).group(0)}”，H3 会砍掉运镜行程并产生木偶感；活人改写呼吸/换重心，昏迷/尸体改写 limp heavy unconscious weight, slack drooping head")
             if re.search(MOVES["推"], en, re.I) and TOCU.search(en) and size_of(en.split("push", 1)[0]) == "极特写":
                 warns.append(f"{where}：开头已经是极特写还要推，没有推的空间；以特写结束的推镜要从中景或远景开始")
             rolls += bool(ROLL.search(en))
@@ -377,8 +377,8 @@ def rh_lint(ep, plan, warns):
             en = sh["en"]
             if HIT.search(en) and sh["dur"] > 1.6 and not sh.get("dialogue"):
                 warns.append(f"{ep} Seg{sid} 镜{k}：纯打击/冲撞动作镜头 {sh['dur']}s——每个打击单独一镜 0.8–1.4 s、一镜一动作（搜身取物等后续动作拆到下一镜 ≥2.5s）")
-            if re.search(r"slow motion|slow-motion", en, re.I) and HIT.search(en):
-                warns.append(f"{ep} Seg{sid} 镜{k}：打斗镜头写了慢动作；一段最多在最关键一击用一次，其余写 full real-time speed")
+            if re.search(r"slow motion|slow-motion|\bslowly\b|\bslow\s+(?:strike|slash|chop|blow|swing)", en, re.I) and HIT.search(en):
+                warns.append(f"{ep} Seg{sid} 镜{k}：打斗镜头写了慢动作/slow 词；搏斗统一用 snappy real-time 24fps impact")
         _cast_p = os.path.join(PIPE, "library", "cast.json")
         _cast_lib = json.load(open(_cast_p, encoding="utf-8")) if os.path.isfile(_cast_p) else {}
         cast_n = len([r for r in s.get("refs", []) if len(r) > 2 and r[2] and str(r[2]).startswith(("C", "X")) and _cast_lib.get(str(r[2]), {}).get("kind") != "creature"])
@@ -416,7 +416,7 @@ def lint(ep, only=None, allow_legacy=False):
                 if sh["dur"] < MIN_DUR[x] - 1e-6:
                     warns.append(f"{where}：{x}镜只有 {sh['dur']}s，至少 {MIN_DUR[x]}s 才看得出来")
             if sh.get("dialogue") and WIDE_TALK.search(en) and not LIPS.search(en):
-                warns.append(f"{where}：台词镜头画面里可能有别人的正脸，写明听者 lips at rest 或让他背身/出画")
+                warns.append(f"{where}：台词镜头画面里可能有别人的正脸，写明听者背身/侧脸入画或自然微表情留白（禁写 lips pressed shut）")
             m2 = INFER.search(en)
             if m2:
                 warns.append(f"{where}：推断词 “{m2.group(0)}” 画不出来，改成看得见的动作或表情")
