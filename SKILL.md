@@ -1,88 +1,28 @@
 ---
 name: h3-drama-kit
-description: |-
-  AI 电影级短剧/中长剧全流程引擎 v3.6（U24-文武双修T8 × 三阶跨段衔接与 PREV_TAIL 首尾帧链式硬锁 × 摄影物理与灵魂视觉常量 × 确定性 GPU big-lama.pt 全画幅笔划去字 × 原生 H3 专属 RelayVSR 2× 真2K超分闭环）：
-  经《沉香如局》EP01–EP10 全季实战、同种子单变量科学实验（EP00_v37_director_lab / EP00_v38_subtest）、Hybrid PREV_TAIL 连戏链实证与 GPU 去字/2K 超分闭环，升级至 v3.6 终极导演工业标准：
-  1. 三阶跨段衔接矩阵：① 同场强连续（房间/道具/体姿）启用 Hybrid + PREV_TAIL（自动抽上段 sseof -0.22s 实拍尾帧注入下段 first_frame）+ 4行纯地标GEO；② 同场节奏切口用两级景别跳切 + ≥45°轴向变换 + 动作动量匹配 + 连续环境声底；③ 跨空间/时间用四大电影转场桥（门槛冷暖色温 / 几何动势 Match Cut / 物理遮挡闪电擦除 / 器物声桥）；
-  2. 词数、语言与双模态挂图：单段 200–280 纯英词（<d>外严禁任何中文防误读旁白），ref_image_size=max，参考图≤3–4；75% 中近景卸全景底图，25% 新场定场留场景图且 0.0s 前景活体破冰；
-  3. 摄影物理与防穿帮铁律：海船浪涌手持微倾、搏斗 24fps 实时短冲击+85mm反打、双人接触<0.8m同框；锁死角色灵魂视觉签名常量（如双鬓银发/正装，禁乱加披风）；昏迷/尸体具真实重力下坠感；道具因果先拍动作再显结果（先空白按印再抬指显红印）；禁写左右脸痣与假紫脖圈、禁复数克隆群演；
-  4. 100% 零字幕与真2K闭环：实证 CFG=1.0 BasicGuider 无法靠提示词否定禁字 → 生成期正向净框降频 + 后置全画幅扫描（含上下半区）+ 时序笔划蒙版 + GPU big-lama.pt（5-8s/集、全16:9零裁切）彻底清零；定稿后再跑 LightX2V 专为 H3 训练的原生 RelayVSR 2× 超分至真 2K（2624×1472），满血原生音效禁原生 BGM（non_diegetic_music: N/A）。
-  全画幅/全题材/全文化自由定制；默认锁定 API-U24-文武双修T8版 为首要生产底座。
+description: >-
+  Compile and lint MiniMax H3 15s video segment prompts, jobs, and ComfyUI U24 workflows.
+  Run scripts/prompt_lint.py and scripts/shot_lint.py before rendering.
 ---
 
-# H3 导演级影视工具包 v3.6（Director-First · PREV_TAIL Continuity · Zero-Sub · True 2K Pipeline）
+# H3 Drama Kit
 
-> **v3.6 全闭环终极定调（详见 [playbook/23_v36导演级跨段转场衔接与全闭环超分规范.md](playbook/23_v36导演级跨段转场衔接与全闭环超分规范.md)）**：
-> 1. **三阶跨段无缝衔接**：同场连续用 **`Hybrid + PREV_TAIL` 首尾帧链式硬锁**焊死空间与道具状态；同场情绪转折用 **两级景别大跳切 + 动量匹配**；跨时空用 **冷暖门槛 / Match Cut / 物理遮挡擦除 / 器物声桥**。
-> 2. **精简至 `200–280` 纯英词 + `<d>` 外零中文 + 双模态挂图**：`ref_image_size="max"` 下由母图承载细节，75% 中近景卸全景底图防空景闪帧；角色灵魂视觉签名（发型/标志服饰）作为常量锁死，绝不临时添披风或丢特征。
-> 3. **摄影机物理 + PanSir 微表情 + 因果现实主义**：海船带浪涌滚转、搏斗禁 `slow` 用实拍短冲击、昏迷尸体具真实重量、按印/验香先拍动作再显结果；微表情严守 `<emotion> micro expressions` + `预动 → <d>[Chinese] 精短台词(≤16字)</d> → 视线余韵`。
-> 4. **三维质检 + 确定性 GPU 笔划去字 + 原生 2× 超分闭环**：出片必经 **`1.5s` 超密逐帧 + 跨段尾首帧核验 + Whisper 逐字验真**；残余野字幕/浮空乱码由全画幅扫描 + 时序纯笔划蒙版 + GPU `big-lama.pt`（5–8 秒/集、保留完整 16:9）100% 清零；定稿后以 LightX2V 原生 **`RelayVSR 2×`** 直出 `2624×1472` 真 2K。
+Run `python3 scripts/prompt_lint.py <files_or_jobs.json> --audio-mode sfx-only` and `python3 scripts/shot_lint.py <EP>` to enforce all mechanical constraints (language purity, 200-280 English word window, zero negative words, banned v3.6 tokens, <=16-char `<d>` lines, `non_diegetic_music: N/A`, `ref_image_size="max"`, <=4 refs, Mode A/B opening rules, combat speed, OTS axis, 4-line pure-landmark GEO, contact framing, pose continuity).
 
----
+## Irreducible Director & Cinematographer Judgment Calls
 
-## 一、 首要出片引擎锁定：`API-U24-文武双修T8版`
+Only keep what linters cannot judge:
 
-- **核心架构**：`minimax_h3_hybrid_fl2va_ref2va_b25-49-int8` 底模 + 两阶段采样（`PASS 1` 4 步 `0.4MP` 构图运动 → `1.5×` 3D 潜空间放大 → `PASS 2` 5 步 `1312×736` 16:9 或 `736×1312` 9:16 电影精修）+ 双分支 6 LoRA（`FL2V Turbo v1.2` + `H3_Combat_V2` + `Dasiwa` + `10ErosMax_T8` + `Motion_Repair` + `MinimaxH3真实电影质感V0.1`），节点 `ref_image_size` 默认锁 **`"max"`**。
-- **开箱即用三件套**：
-  - 一键部署自建原生 ComfyUI：`bash scripts/deploy_self_hosted_u24.sh`
-  - 自建原生 ComfyUI 直连客户端：`python3 scripts/u24_self_hosted_run.py run-jobs <jobs.json> --out <out_dir> --url http://<IP>:8188`
-  - 完整 API 工作流模板：`templates/workflows/u24_wenwu_t8_primary.api.json`
+1. **Choose the right 3-tier seam per segment boundary (`Seg N -> Seg N+1`)**:
+   - **Mode 1 (`Hybrid + PREV_TAIL`)**: Same enclosed space or continuous prop/posture state. End `Seg N`'s last 1.5s on a stable physical beat without trailing dialogue; start `Seg N+1 [Shot 1]` continuing directly from `<Picture 1>` (tail frame) without re-establishing the room.
+   - **Mode 2 (Same-scene rhythmic cut)**: Never flat-cut medium-to-medium. Jump at least two shot scales with a >=45-degree camera axis shift, match-on-action or eyeline match, and keep an unbroken shared ambient sound bed.
+   - **Mode 3 (Cross-space / cross-time bridge)**: Use one of four film bridges instead of a slideshow cut: warm/cold threshold contrast, geometric/motion match cut, natural physical occlusion/lightning flash wipe, or prop/sound bridge.
 
----
+2. **Camera physics & causal realism**:
+   - Give the camera physical motivation: gentle ocean-swell handheld roll on boats (never tripod-flat), snappy 24fps short impact + 85mm micro-expression counter-shot for combat (1 crisp collision per 15s), shallow-DOF 85mm creeping push-in for psychological pressure.
+   - Stage **cause before effect**: show the blank parchment and the bloody thumb pressing down before lifting away to expose the crimson mark; show fingers scraping wet oil/incense to the nose so viewers read invisible sensory clues visually.
+   - Preserve each character's core visual signature constants verbatim from their portrait ref; never invent unmounted cloaks/props. Render unconscious/dragged bodies with heavy slack gravity (`limp heavy unconscious weight, slack drooping head`).
 
-## 二、 全适配立项参数（S0 · 由用户自由定调）
-
-1. **画幅**：`16:9`（`1312×736`）/ `2.39:1` / `9:16`（`736×1312`）；
-2. **语言与文化语境**：中文（按 `3.8 字/秒`）/ 英文美式（按 `2.5 词/秒`）；
-3. **体量与节奏**：竖屏短剧（参考 8–10 段，按戏核伸缩）/ 横屏短剧（**无 8 段上限**）/ 中长剧分幕；
-4. **声音模式（`audio_mode`）**：
-   - **`sfx-only`（v3.3 默认工业标准）**：`overall_soundscape` 满血生成**同场统一的环境声底（Audio Bed）+ 逐切镜物理动作材质音效（SFX）**，**`non_diegetic_music` 强制填 `N/A`**，成片拼接后再统一配整条 BGM；
-   - **`dry-stem`（需后期整轨重配音时选用）**：干声对白 + 轻底噪 + `N/A`；
-   - **`native-bgm`（仅单段独立测试可选）**：允许单段生成配乐。
-5. **视听资产 100% 介质统一与状态拆分（严禁混搭画风母图！）**：
-   - 真人电影剧全套角色、道具、场景母图必须 **100% 35mm 真人写实**（严禁混入 2D 厚涂米底设定图或四宫格插画道具图）；
-   - 角色按状态独立拆分（干/湿/伤/换装），道具按拓扑拆态（闭合/挑开/空白/落印/真假剖面）；
-   - 所有主角及跨集/多句重要配角全部配备 `32kHz mono` 神经声纹 WAV（`<Audio N>`），单句群演锁定不可变的英文声线描述常量。
-
----
-
-## 三、 官方精简 H3 语法 × 实拍验证导演与防穿帮铁律（v3.5）
-
-每段 15 秒提示词严格遵循 **v3.5 双模态黄金结构（`200–280` 英文词黄金甜区，100% 肯定式表达，零否定词，`<d>` 之外零中文）**，详见 **[playbook/18_U24首要工作流与纯导演官方H3编译规范.md](playbook/18_U24首要工作流与纯导演官方H3编译规范.md)**、**[playbook/19_LoopForge实证运镜配方库.md](playbook/19_LoopForge实证运镜配方库.md)**、**[playbook/20_HellGrind跨段衔接与工业资产生产规范.md](playbook/20_HellGrind跨段衔接与工业资产生产规范.md)**、**[playbook/21_实拍防穿帮与双集复盘铁律_v34.md](playbook/21_实拍防穿帮与双集复盘铁律_v34.md)** 与最新实证手册 **[playbook/22_v35导演同种子实测最优公式与微表情规范.md](playbook/22_v35导演同种子实测最优公式与微表情规范.md)**：
-
-1. **【连戏铁律 ① · 4 行纯地标 `GEO SPATIAL LAYOUT` + 180° 银幕左右轴线死锁】**：
-   - 同场所有段落复用同一段极简纯地标空间锚定（只写镜头视角 `screen-left / center / screen-right` 地标、间距、180° 机位恒定侧与单主光方向，绝不混写人物动作）。
-   - **过肩正反打（OTS）前景肩位反侧锁定**：拍画左人物时，前景虚化肩必须在 **`right foreground edge`**；拍画右人物时，前景虚化肩必须在 **`left foreground edge`**！
-2. **【连戏铁律 ② · 段边界「景别大跳切」+「自然遮挡/闪电光爆切点」+「绝对体姿/距离承接」】**：
-   - 相邻 15 秒段接缝处刻意设计 **大景别/大角度反差硬切**（大场景定势 ↔ 单人情绪大特写），并主动在段首尾埋入**原生自然遮挡**（船帆/浪花/舱门/布帘）或**自然光爆**（暴雨闪电白闪、烛火/火把耀斑）隐形化接缝；
-   - 同步在 `subject_definitions` 与 `[Shot 1]` 显式锁死**身体绝对朝向与接触面**（如躺地必须写 `lying flat supine on wet planks, overhead camera` 防套直立母图瞬间变站立；近身尾接下段禁写从远处走来；船舷站位必写 `boots planted inside deck planks behind gunwale rail` 防站到船外）。
-3. **【防垫图闪帧铁律 ③ · 首帧活体动势破冰 + 禁双冲突宽景】**：
-   - 凡挂载场景母图（如底舱/甲板/舵楼），`[Shot 1]` 第 `0.0s` 必须已有**前景角色或手部处于活体动作中**，严禁纯空景静止定场开场（根除 0.5–1.5s 静态垫图闪帧、人物从空景凭空掉落、无人自转绞盘与舱门自关）；单段严禁同时挂载两张冲突宽景底图。
-4. **【表演与节奏铁律 ④ · 开局减法 + 高危搏斗「短冲击+情绪正反打」+ 接触必同框 + 快攻禁 `slow`】**：
-   - 开局首段保持 `1–2` 镜大纵深稳推与无遮挡干净构图；融入 **手上有活 / 话尾前预反应 / 肌肉呼吸物理外化**；凡含 `<d>` 台词镜头说话人必须入画露脸，且台词所指道具动作须同镜同步；
-   - 高危搏斗遵循**「短促冲击 + 极简情绪特写正反打」**，避开长耗时多肢体穿模纠缠，单段 15s 核心物理动作 ≤ 2 个；凡掐喉/抓腕/兵器格挡必须**双人同框中近景（<1米）**内完成（根除单人特写“自己掐自己”与远景“空气空剁”）；劈砍/刺杀快动作全段禁用 `slow`，显式写 `snappy real-time 24fps whip-fast strike`。
-5. **【面部与伤痕铁律 ⑤ · 禁文本写左右脸痣 + 持续外伤按状态拆母图 + 克制出血/口含物】**：
-   - **严禁在提示词中写 `mole beneath left/right eye` 等不对称面部微特征**（模型易左右错位或双颊对称点黑痣），全交 `ref_image_size="max"` 角色母图承载；
-   - **跨段持续外伤必须拆状态母图**，严禁拿干净脖颈母图配多段重复写 `raw purplish-blue choke bruises`（防画成假紫颜料圈）；
-   - 禁用 `blood foam / pool of crimson blood`（改为嘴角微血线与克制暗斑）；口含姜片/药丸严禁写成“叼在唇齿间可见”（防画成**叼薯片/薯条**）；昏迷强锁 `head slumped sideways, eyelids tightly sealed shut`。
-6. **【挂图与道具隔离铁律 ⑥ · 近景卸全景 + 跨主体隔离 + 尺度锁与因果闪回】**：
-   - 纯近景对峙/贴身搏斗/独白段彻底卸载全景底图（防全景引力跳远景/凭空刷大船）；
-   - 严禁挂载对手武器/刑具母图（挂自带铁链角色时卸载独立铁链 `P05` 防串缠女主腕；压制段卸载对手短斧防串女主手），严禁提及未出鞘隐藏武器名词；
-   - 严禁写 `sailors / guards / crowd / deckhands` 等无锚定复数群演词（根除克隆人墙）；
-   - 道具必锁真实手掌比例（如 `compact palm-sized 7cm tablet` 防腰牌放大如铁砖）；文字/纹章触发回忆时，闪回必须出现佩戴同款信物的对应角色形成视觉闭环；不同势力船只/载具须强视觉区隔并给清晰外观镜。
-7. **【声音、确定性零字幕与原生 2K 超分铁律 ⑦ · 满血 SFX + GPU `big-lama.pt` 笔划清零 + `RelayVSR 2×`】**：
-   - 同场共用一致环境声底，叠加逐镜材质 SFX，`non_diegetic_music` 强制 `N/A`；首尾用正向 `Raw unedited 35mm cinema camera negative dailies` 降频野字幕（严禁写否定词，已由同种子实验证实在 `BasicGuider CFG=1.0` 下无效）；
-   - 全集审片定稿后，对残留的极少数下沿字幕/上半区偶发浮空乱码执行 **全画幅扫描 + 时序纯笔划蒙版 + GPU `big-lama.pt` 修复**（5–8s/集，保留完整 16:9 与 98%+ 原像素），实现 **100% 零字幕**；
-   - 内容与零字幕终审通过后，调用 LightX2V 专为 MiniMax H3 后处理训练的原生 **`RelayVSR 2×`**（`relayvsr_x2_lightx2v_int8_convrot` + `relayvsr_flash_vae_x2_fp32`，`steps=1, cfg=1`）直出 **`2624×1472` 真 2K** 成片，再交后期统一铺配乐。
-8. **【后期与上游衔接铁律 ⑧ · 三阶衔接（含 `PREV_TAIL`）+ 三维超密质检】**：
-   - 剧本层采用 `write-screenplay v6.4`（原著零缺戏 + 逐接缝标定三阶衔接模式），编译层对同场连续链自动启用 `Hybrid` + `PREV_TAIL`（抽上段 `sseof -0.22s` 尾帧作下段 `first_frame`）；
-   - 每集出片必经 **`1.5s` 超密逐帧视觉审计 + 跨段尾首帧并排核验 + Whisper 中文逐字验真**，`clip_qc_trim.py` 执行防漂移微裁与音频平滑淡化。
-   - **完整理论与代码实操详见**：[playbook/23_v36导演级跨段转场衔接与全闭环超分规范.md](playbook/23_v36导演级跨段转场衔接与全闭环超分规范.md)。
-
----
-
-## 四、 轻量硬护栏清单（编译必检）
-
-1. **全套视听资产 100% 写实、按状态拆图与尺度对齐**：零 2D 混入；持续伤痕独立拆态；道具母图锚定真实尺寸；主力配 `32kHz` 声纹 WAV。
-2. **15 秒语速与动作密度硬算**：`lock_dialogue.py` 逐字锁定台词，近身打斗 ≤ 2 核心物理动作，收尾动作留足最后 `2.5–3.5s`。
-3. **7 条极简红线**：① 100% 肯定式零否定词（`<d>` 外）；② 禁 `completely frozen / dead still / lips pressed shut`；③ 禁 `mole beneath left/right eye` 与未拆母图的 `purplish-blue bruises` 重复刷屏；④ 挂场景图段 `[Shot 1]` 第 `0.0s` 必须前景活体入画（零空景垫图闪帧）；⑤ 近景卸全景 + 跨主体武器隔离 + 禁复数群演词；⑥ 全段 `non_diegetic_music: N/A`；⑦ 逐对核查 **4 行 GEO、180° 轴线、跨段绝对体姿（躺/站/距）与道具闪回闭环**。
+3. **PanSir micro-expression & clean-frame discipline**:
+   - Anchor emotional close-ups with restrained `<emotion> micro expressions` (e.g., `cool mocking micro expressions`, `tense alarmed micro expressions`) sequenced around dialogue as **physical eye/jaw/lip pre-action -> `<d>[Chinese] line</d>` -> lingering gaze beat**.
+   - Open and close prompts with positive raw-negative framing (`Raw unedited 35mm cinema camera negative dailies, clean empty dark [material] along the bottom frame edge`) to minimize baked-in subtitles; reserve 75% of close/medium segments for Mode B (unmounted wide scene ref, pure light/shadow header <=10 words).
