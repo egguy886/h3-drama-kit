@@ -23,9 +23,14 @@ Replaces prose-only rules from SKILL.md and playbook/21-23 with executable check
   H3-16  EMBEDDED_INTERNAL_CUT     Single [Shot N] must not embed 'cutting to/into' or 'cuts to' (split into new [Shot])
   H3-17  RAW_NEGATIVE_ANCHOR       Dialogue segment should include positive 35mm bottom-frame-edge anchor (anti-subtitle)
   H3-18  MICRO_EXPRESSION_ANCHOR   Dialogue segment should bind '<emotion> micro expressions' for restrained acting
+  H3-19  WHITE_EYE_BLEED           White/milky blind-eye tokens forbidden in multi-opponent/combat segments without dark-eye opponent anchor
+  H3-20  COUGH_BLOOD_BLADE_SFX     Blood-coughing/spitting shot or sound clause must not co-occur with sword/blade/metal-clash tokens
+  H3-21  V41_SIX_SECTIONS_TIMING   Official 6-section Ref2VA order + untimed [Shot 1] + [Shot 2+] 'At MM:SS.mmm'
+  H3-22  V41_SUBJECT_SPEAKER_BIND  Shots must cite <Subject N> (reserving <Picture N> for keyframe completion) + (Sx) speaker IDs
+  H3-23  V41_COSMETIC_MM_LENS      Warns on cosmetic <N>mm shot-lens tags under --v41 (use explicit framing + 12 native H3 camera primitives)
 
 Usage:
-  python3 scripts/prompt_lint.py <prompt.md|prompt.txt|jobs.json|dir>... [--audio-mode sfx-only|dry-stem|native-bgm] [--json]
+  python3 scripts/prompt_lint.py <prompt.md|prompt.txt|jobs.json|dir>... [--audio-mode sfx-only|dry-stem|native-bgm] [--v41] [--json]
 """
 
 from __future__ import annotations
@@ -127,9 +132,9 @@ BANNED_RULES: tuple[tuple[str, re.Pattern[str], Severity, str], ...] = (
     ),
     (
         "H3-04-PUPPET-FREEZE",
-        re.compile(r"\b(?:completely\s+frozen|dead\s+still|lips\s+pressed\s+shut|frozen\s+motionless)\b", re.I),
+        re.compile(r"\b(?:completely\s+frozen|dead\s+still|lips\s+pressed\s+shut|frozen\s+motionless|stands?\s+motionless|standing\s+completely\s+still|completely\s+rigid|holds?\s+one\s+single\s+pose)\b", re.I),
         Severity.ERROR,
-        "Stiffening/puppet phrase kills camera travel and natural micro-expressions; replace with living breath/weight cues.",
+        "Stiffening/puppet freeze phrase cuts H3 camera travel by ~80% and freezes faces; replace with natural breath/hair stir or interrupted-business pause ('wiping cloth stops mid-blade').",
     ),
     (
         "H3-04-HIDDEN-WEAPON",
@@ -160,6 +165,12 @@ BANNED_RULES: tuple[tuple[str, re.Pattern[str], Severity, str], ...] = (
         re.compile(r"\b(?:ginger\s+slice|pill|herb|tablet)\b[^.\n]{0,30}\b(?:between\s+(?:her|his)\s+(?:lips|teeth)|clenched\s+in\s+(?:her|his)\s+teeth|visible\s+in\s+(?:her|his)\s+mouth)\b", re.I),
         Severity.ERROR,
         "Small object held visibly between lips/teeth renders like a potato chip; swallow/conceal behind damp cloth instead.",
+    ),
+    (
+        "H3-04-CURVED-WEAPON",
+        re.compile(r"\bcurved\s+(?:saber|sabre|sword|blade|dagger|knife|scimitar|katana|steel|weapon|hilt|handle)s?\b", re.I),
+        Severity.ERROR,
+        "Curved weapon token bends the entire hilt into a banana shape in H3; write 'rigid straight Ming steel blade with a straight cord-wrapped hardwood hilt' instead.",
     ),
 )
 
@@ -202,8 +213,52 @@ TRANSITION_BRIDGE_RE = re.compile(r"\b(?:match\s+cut|flash\s+wipe|lightning\s+fl
 WIDE_SCENE_REF_RE = re.compile(r"(?:^|[/_\-])(?:S\d+|N-[A-Z0-9]+).*(?:WIDE|DECK|HOLD|HELM|HALL|PROW|EXT|INT)", re.I)
 SCENE_REF_ID_RE = re.compile(r"(?:^|[/_\-])(?:S\d{2}|N-[A-Z0-9\-]+)", re.I)
 EMBEDDED_CUT_RE = re.compile(r"\b(?:cutting\s+(?:to|into)|cuts\s+to|hard\s+cuts?\s+to)\b", re.I)
-RAW_BOTTOM_ANCHOR_RE = re.compile(r"bottom\s+frame\s+edge|lower\s+frame\s+edge", re.I)
-MICRO_EXPR_RE = re.compile(r"\bmicro[- ]expressions?\b", re.I)
+OFFICIAL_OPEN_CUT_RE = re.compile(
+    r"^\[Shot\s+\d+[^\]]*\]\s*(?:At\s+\d{2}:\d{2}\.\d{3}\s*,\s*)?(?:[^.!?\n]{0,85},\s*)?the\s+(?:shot|camera)\s+(?:cuts|transitions|changes|switches)\s+to\b",
+    re.I,
+)
+RAW_BOTTOM_ANCHOR_RE = re.compile(r"bottom\s+frame(?:\s+edge)?|lower\s+frame(?:\s+edge)?", re.I)
+MICRO_EXPR_RE = re.compile(
+    r"\bmicro[- ]expressions?\b|\bexpression\s+(?:shifts?|softens?|hardens?|narrows?|tightens?|eases?|turns?)\b",
+    re.I,
+)
+RETENTION_HDR_RE = re.compile(r"^\s*retention_analysis\s*:", re.I | re.M)
+DETAILED_BLOCK_RE = re.compile(
+    r"^\s*detailed_description\s*:\s*\n?(.*?)(?=^\s*overall_soundscape\s*:|\Z)",
+    re.I | re.M | re.S,
+)
+V41_SECTIONS = (
+    "subject_definitions",
+    "summary",
+    "retention_analysis",
+    "detailed_description",
+    "overall_soundscape",
+    "non_diegetic_music",
+)
+KEYFRAME_TASK_RE = re.compile(r"\[[^\]]*keyframe\s+completion[^\]]*\]|\b(?:continues?|begins?|starts?)\s+(?:seamlessly\s+|directly\s+)?from\s+<Picture\s+\d+>", re.I)
+COSMETIC_MM_LENS_RE = re.compile(r"\b(?:14|16|18|24|28|35|40|45|50|65|75|85|100|135)mm\b(?!\s+(?:cinema\s+(?:camera\s+)?negative|film\s+(?:stock|grain|negative)|celluloid))", re.I)
+
+WHITE_EYE_RE = re.compile(
+    r"\b(?:milky[- ]white|pale[- ]white|chalk[- ]white|pure[- ]white|ghastly[- ]white|clouded[- ]white|white)\s+(?:blind\s+)?(?:eyes?|pupils?|irises?|corneas?)\b|\bblind\s+white\s+(?:eyes?|pupils?|irises?)\b",
+    re.I,
+)
+OPPONENT_BLEED_RE = re.compile(
+    r"\b(?:assassins?|raiders?|bandits?|henchm[ae]n|pirates?|attackers?|mercenar(?:y|ies)|thugs?|black[- ]masked|masked\s+men)\b",
+    re.I,
+)
+OPPONENT_DARK_EYE_ANCHOR_RE = re.compile(
+    r"\b(?:natural|normal)\s+dark(?:[- ]brown)?\s+eyes\b|\bdark(?:[- ]brown)?\s+eyes\s+squeez(?:e|ed|ing)\s+shut\b",
+    re.I,
+)
+COUGH_BLOOD_RE = re.compile(
+    r"\b(?:cough(?:s|ed|ing)?|spit(?:s|ting|ted)?|vomit(?:s|ed|ing)?|retch(?:es|ed|ing)?|spew(?:s|ed|ing)?|hack(?:s|ed|ing)?)\b[^.\n;]{0,35}\bblood\b",
+    re.I,
+)
+WEAPON_METAL_SFX_RE = re.compile(
+    r"\b(?:saber|sabre|sword|blade|dagger|knife|hatchet|spear|steel|clash\w*|clang\w*|slash\w*|unsheath\w*|sheath\w*|ringing\s+metal)\b",
+    re.I,
+)
+SOUNDSCAPE_LINE_RE = re.compile(r"(?:overall_soundscape|Diegetic\s+sound(?:\s+only)?)\s*:\s*([^\n]+)", re.I)
 
 
 def strip_dialogue(text: str) -> str:
@@ -229,11 +284,13 @@ def lint_prompt_text(
     refs: Sequence[str] | None = None,
     ref_image_size: str | None = None,
     has_scene_ref: bool | None = None,
+    v41: bool = False,
 ) -> None:
-    """Validate a single H3 v3.5/v3.6 segment prompt string."""
+    """Validate a single H3 v3.6 or v4.1 (Official 6-Section Ref2VA) segment prompt string."""
     # Strip optional bilingual CN blocks if present
     en_text = re.sub(r"<!--\s*CN\s*-->.*?<!--\s*/CN\s*-->", "", text, flags=re.S)
     outside_dialogue = strip_dialogue(en_text)
+    is_v41 = v41 or bool(RETENTION_HDR_RE.search(en_text))
 
     # H3-01: Zero CJK outside <d>...</d>
     cjk_hits = CJK_RE.findall(outside_dialogue)
@@ -246,16 +303,28 @@ def lint_prompt_text(
             f"Found {len(cjk_hits)} CJK char(s) outside <d>...</d> ('{sample}'): MiniMax H3 reads CJK outside <d> as voiceover.",
         )
 
-    # H3-02: Word count window (200-280 golden, 120-310 hard bounds)
+    # H3-02: Word count window (v4.1 Official 6-section vs legacy v3.6 3-section)
     words = EN_WORD_RE.findall(outside_dialogue)
     wc = len(words)
     report.word_counts[target] = wc
-    if wc < 120:
-        report.add("H3-02", Severity.ERROR, target, f"Prompt has {wc} English words (<120 hard min; golden window 200-280).")
-    elif wc > 310:
-        report.add("H3-02", Severity.ERROR, target, f"Prompt has {wc} English words (>310 hard max; dilutes Qwen3-VL attention; target 200-280).")
-    elif wc < 200 or wc > 280:
-        report.add("H3-02", Severity.WARN, target, f"Prompt has {wc} English words (outside golden 200-280 window).")
+    if is_v41:
+        det_m = DETAILED_BLOCK_RE.search(outside_dialogue)
+        det_wc = len(EN_WORD_RE.findall(det_m.group(1))) if det_m else wc
+        if det_wc < 110:
+            report.add("H3-02", Severity.ERROR, target, f"v4.1 detailed_description has {det_wc} English words (<110 hard min; target 160-460).")
+        elif det_wc > 540:
+            report.add("H3-02", Severity.ERROR, target, f"v4.1 detailed_description has {det_wc} English words (>540 hard max; target 160-460).")
+        elif det_wc < 160 or det_wc > 460:
+            report.add("H3-02", Severity.WARN, target, f"v4.1 detailed_description has {det_wc} English words (outside 160-460 golden window).")
+        if wc > 760:
+            report.add("H3-02", Severity.ERROR, target, f"v4.1 total prompt has {wc} English words (>760 hard max).")
+    else:
+        if wc < 120:
+            report.add("H3-02", Severity.ERROR, target, f"Prompt has {wc} English words (<120 hard min; golden window 200-280).")
+        elif wc > 310:
+            report.add("H3-02", Severity.ERROR, target, f"Prompt has {wc} English words (>310 hard max; dilutes Qwen3-VL attention; target 200-280).")
+        elif wc < 200 or wc > 280:
+            report.add("H3-02", Severity.WARN, target, f"Prompt has {wc} English words (outside golden 200-280 window).")
 
     # H3-03: Zero negative words outside <d>
     neg_scan = BENIGN_NEG_SCRUB_RE.sub(" ", outside_dialogue)
@@ -301,39 +370,52 @@ def lint_prompt_text(
     # H3-08: Ref image budget, ref_image_size, conflicting wide scenes
     inferred_scene_ref = has_scene_ref
     if refs is not None:
-        if len(refs) > 4:
-            report.add("H3-08", Severity.ERROR, target, f"Mounted {len(refs)} reference images (max 4; unmount wide scene ref on close/medium segments).")
-        wide_refs = [r for r in refs if WIDE_SCENE_REF_RE.search(str(r))]
-        scene_refs = [r for r in refs if SCENE_REF_ID_RE.search(str(r))]
+        norm_refs: list[tuple[int, str]] = []
+        for idx, item in enumerate(refs, 1):
+            if isinstance(item, dict):
+                lbl = str(item.get("label") or f"Picture {idx}")
+                m_lbl = re.search(r"(\d+)", lbl)
+                p_num = int(m_lbl.group(1)) if m_lbl else idx
+                b_id = str(item.get("backend_id") or item.get("path") or item.get("id") or lbl)
+                norm_refs.append((p_num, b_id))
+            else:
+                norm_refs.append((idx, str(item)))
+        if len(norm_refs) > 4:
+            report.add("H3-08", Severity.ERROR, target, f"Mounted {len(norm_refs)} reference images (max 4; unmount wide scene ref on close/medium segments).")
+        wide_refs = [r for _, r in norm_refs if WIDE_SCENE_REF_RE.search(r)]
+        scene_refs = [r for _, r in norm_refs if SCENE_REF_ID_RE.search(r)]
         if len(wide_refs) >= 2:
             report.add("H3-08", Severity.ERROR, target, f"Mounted {len(wide_refs)} conflicting wide-scene refs simultaneously ({', '.join(wide_refs)}).")
         if inferred_scene_ref is None:
             inferred_scene_ref = bool(scene_refs or wide_refs)
-        # H3-15: Every mounted ref (1..N) must be cited as <Picture idx> in the prompt
-        for idx, ref_name in enumerate(refs, 1):
-            if not re.search(rf"<Picture\s+{idx}\b", en_text, re.I):
+        # H3-15: Every mounted ref must be cited as <Picture p_num> in the prompt
+        for p_num, ref_name in norm_refs:
+            if not re.search(rf"<Picture\s+{p_num}\b", en_text, re.I):
                 report.add(
                     "H3-15",
                     Severity.ERROR,
                     target,
-                    f"Mounted ref #{idx} ('{ref_name}') is never cited as <Picture {idx}> in prompt; either bind it or unmount it.",
+                    f"Mounted ref #{p_num} ('{ref_name}') is never cited as <Picture {p_num}> in prompt; either bind it or unmount it.",
                 )
     if ref_image_size is not None and str(ref_image_size).lower() != "max":
         report.add("H3-08", Severity.ERROR, target, f"ref_image_size='{ref_image_size}' (must be 'max' so portrait refs carry fine detail).")
 
     # H3-09: Shot 1 live-action opening & Mode B pre-shot landmark leak
-    shots = extract_shots(en_text)
+    det_raw_m = DETAILED_BLOCK_RE.search(en_text) if is_v41 else None
+    shots_scope = det_raw_m.group(1) if det_raw_m else en_text
+    shots = extract_shots(shots_scope)
     if shots:
-        first_shot_pos = en_text.find(shots[0][1])
-        header_before_shot1 = en_text[:first_shot_pos] if first_shot_pos > 0 else ""
+        first_shot_pos = shots_scope.find(shots[0][1])
+        header_before_shot1 = shots_scope[:first_shot_pos] if first_shot_pos > 0 else ""
         shot1_body = SHOT_HEADER_RE.sub("", shots[0][1], count=1).strip()
-        first_12_words = " ".join(shot1_body.split()[:12])
-        if inferred_scene_ref is True and not LIVE_TAG_RE.search(first_12_words):
+        lead_word_budget = 24 if is_v41 else 12
+        first_n_words = " ".join(shot1_body.split()[:lead_word_budget])
+        if inferred_scene_ref is True and not LIVE_TAG_RE.search(first_n_words):
             report.add(
                 "H3-09",
                 Severity.ERROR,
                 target,
-                "Scene ref is mounted, but [Shot 1] does not anchor a live <Picture N>/<Subject N> within its first 12 words (causes 0.5-1.5s static backdrop flash).",
+                f"Scene ref is mounted, but [Shot 1] does not anchor a live <Picture N>/<Subject N> within its first {lead_word_budget} words (causes 0.5-1.5s static backdrop flash).",
             )
         if inferred_scene_ref is False:
             if SPATIAL_LOCK_HDR_RE.search(header_before_shot1):
@@ -358,17 +440,112 @@ def lint_prompt_text(
         # H3-13: Single-subject close-up contact
         if SINGLE_CU_RE.search(shot_outside) and CONTACT_VERB_RE.search(shot_outside) and not TWO_SHOT_RE.search(shot_outside):
             report.add("H3-13", Severity.ERROR, loc, "Single-subject close-up depicts choking/grabbing contact without both subjects in frame (<0.8m two-shot required; prevents self-choking artifact).")
-        # H3-16: Embedded internal cut inside a single [Shot N]
-        cut_m = EMBEDDED_CUT_RE.search(shot_outside)
+        # H3-16: Embedded internal cut inside a single [Shot N] (allow official Shot 2+ opening 'At MM:SS.mmm, the shot cuts to...')
+        shot_for_cut_scan = OFFICIAL_OPEN_CUT_RE.sub("", shot_outside, count=1) if shot_no >= 2 else shot_outside
+        cut_m = EMBEDDED_CUT_RE.search(shot_for_cut_scan)
         if cut_m:
             report.add("H3-16", Severity.ERROR, loc, f"Embedded cut '{cut_m.group(0)}' inside a single [Shot {shot_no}]; split into separate [Shot] blocks.")
+        # H3-19 (per-shot): Two-subject/opponent shot with white-eye tokens without dark-eye opponent anchor
+        we_shot = WHITE_EYE_RE.search(shot_outside)
+        if we_shot and (OPPONENT_BLEED_RE.search(shot_outside) or (TWO_SHOT_RE.search(shot_outside) and COMBAT_RE.search(shot_outside))) and not OPPONENT_DARK_EYE_ANCHOR_RE.search(shot_outside):
+            report.add(
+                "H3-19",
+                Severity.ERROR,
+                loc,
+                f"White-eye token '{we_shot.group(0)}' in multi-character combat/opponent shot bleeds white eyes onto opponents; omit white-eye text (rely on portrait ref) and anchor opponent's 'natural dark-brown eyes / normal dark eyes squeeze shut'.",
+            )
+        # H3-20 (per-shot): Blood coughing/spitting co-occurring with blade/weapon tokens
+        cb_shot = COUGH_BLOOD_RE.search(shot_outside)
+        wm_shot = WEAPON_METAL_SFX_RE.search(shot_outside) if cb_shot else None
+        if cb_shot and wm_shot:
+            report.add(
+                "H3-20",
+                Severity.ERROR,
+                loc,
+                f"Blood-coughing beat ('{cb_shot.group(0)}') co-occurs with weapon/metal token ('{wm_shot.group(0)}') in the same shot, causing H3 to synthesize sword-clash SFX over coughing; isolate blood coughing in a weapon-free shot.",
+            )
+
+    # H3-19 (segment-level header bleed): White-eye token anywhere in a multi-opponent combat segment without dark-eye anchor
+    we_seg = WHITE_EYE_RE.search(outside_dialogue)
+    if we_seg and OPPONENT_BLEED_RE.search(outside_dialogue) and COMBAT_RE.search(outside_dialogue) and not OPPONENT_DARK_EYE_ANCHOR_RE.search(outside_dialogue):
+        if not any(f.code == "H3-19" and f.target.startswith(target) for f in report.findings):
+            report.add(
+                "H3-19",
+                Severity.ERROR,
+                target,
+                f"White-eye token '{we_seg.group(0)}' in Cast/segment with masked/opponent fighters bleeds white eyes onto opponents; omit white-eye text (rely on portrait ref_image_size=max) and explicitly anchor opponent's 'natural dark-brown eyes / normal dark eyes squeeze shut'.",
+            )
+
+    # H3-20 (soundscape clause bleed): Unseparated soundscape clause mixing weapon/steel clash with coughing blood
+    for sm_line in SOUNDSCAPE_LINE_RE.finditer(outside_dialogue):
+        for clause in sm_line.group(1).split(";"):
+            cb_snd = COUGH_BLOOD_RE.search(clause)
+            wm_snd = WEAPON_METAL_SFX_RE.search(clause) if cb_snd else None
+            if cb_snd and wm_snd:
+                report.add(
+                    "H3-20",
+                    Severity.ERROR,
+                    target,
+                    f"Soundscape clause mixes weapon/metal token ('{wm_snd.group(0)}') with blood-coughing ('{cb_snd.group(0)}'); split per-shot sound clauses with ';' and keep the coughing-blood shot free of metallic blade SFX.",
+                )
+                break
 
     # H3-17 & H3-18: Dialogue segment anti-subtitle bottom anchor & micro-expressions cue
     if DIALOGUE_TAG_RE.search(en_text):
         if not RAW_BOTTOM_ANCHOR_RE.search(outside_dialogue):
             report.add("H3-17", Severity.WARN, target, "Dialogue segment lacks clean bottom/lower frame edge positive anchor to reduce baked-in subtitles.")
         if not MICRO_EXPR_RE.search(outside_dialogue):
-            report.add("H3-18", Severity.WARN, target, "Dialogue segment lacks '<emotion> micro expressions' anchor for restrained H3 facial acting.")
+            report.add("H3-18", Severity.WARN, target, "Dialogue segment lacks dynamic expression arc ('expression shifts from X into Y') or '<emotion> micro expressions' anchor.")
+
+    # H3-21, H3-22, H3-23: Official 6-Section Ref2VA & Native Camera v4.1 checks
+    if is_v41:
+        sec_positions: list[int] = []
+        missing_secs: list[str] = []
+        for s_name in V41_SECTIONS:
+            sm = re.search(rf"^\s*{s_name}\s*:", outside_dialogue, re.I | re.M)
+            if sm is None:
+                missing_secs.append(s_name)
+            else:
+                sec_positions.append(sm.start())
+        if missing_secs:
+            report.add("H3-21", Severity.ERROR, target, f"v4.1 Official Ref2VA prompt missing section(s): {', '.join(missing_secs)}.")
+        elif sec_positions != sorted(sec_positions):
+            report.add("H3-21", Severity.ERROR, target, "v4.1 Official Ref2VA sections are out of order (must be subject_definitions -> summary -> retention_analysis -> detailed_description -> overall_soundscape -> non_diegetic_music).")
+
+        for s_no, s_txt in shots:
+            hdr_m = re.match(r"\[Shot\s+\d+([^\]]*)\]\s*(.*)", s_txt, re.S | re.I)
+            bracket_extra = (hdr_m.group(1) or "").strip() if hdr_m else ""
+            after_bracket = (hdr_m.group(2) or "").strip() if hdr_m else ""
+            if s_no == 1 and bracket_extra:
+                report.add("H3-21", Severity.ERROR, f"{target}[Shot 1]", f"Official H3 [Shot 1] must have zero timestamp inside brackets (found '[Shot 1 {bracket_extra}]').")
+            elif s_no >= 2:
+                if bracket_extra:
+                    report.add("H3-21", Severity.ERROR, f"{target}[Shot {s_no}]", f"Official H3 [Shot {s_no}] puts timestamp after bracket as 'At MM:SS.mmm,' rather than inside '[Shot {s_no} {bracket_extra}]'.")
+                if not re.match(r"^At\s+\d{2}:\d{2}\.\d{3}\s*,", after_bracket):
+                    report.add("H3-21", Severity.ERROR, f"{target}[Shot {s_no}]", f"Official H3 [Shot {s_no}] must open with 'At MM:SS.mmm,' (e.g. 'At 00:05.200, the shot cuts to...').")
+
+        det_m2 = DETAILED_BLOCK_RE.search(outside_dialogue)
+        det_body = det_m2.group(1) if det_m2 else ""
+        is_keyframe_task = bool(KEYFRAME_TASK_RE.search(outside_dialogue))
+        pic_in_det = re.findall(r"<Picture\s+\d+>", det_body, re.I)
+        if pic_in_det and not is_keyframe_task:
+            report.add(
+                "H3-22",
+                Severity.ERROR,
+                target,
+                f"v4.1 detailed_description cites {', '.join(sorted(set(pic_in_det)))} directly in shots without keyframe-completion framing; cite <Subject N> in shots so turnaround plates do not pin composition.",
+            )
+        if DIALOGUE_TAG_RE.search(en_text) and not re.search(r"\(S\d+(?:,S\d+)*\)", det_body):
+            report.add("H3-22", Severity.ERROR, target, "v4.1 dialogue segment must bind global speaker IDs such as '<Subject 1> (S1)' or 'young guard (S2)'.")
+        if v41:
+            lens_hits = COSMETIC_MM_LENS_RE.findall(det_body)
+            if lens_hits:
+                report.add(
+                    "H3-23",
+                    Severity.WARN,
+                    target,
+                    f"Cosmetic lens focal length(s) ({', '.join(sorted(set(lens_hits)))}) do not control H3 framing; ask for explicit framing + H3's 12 native camera primitives + foreground parallax.",
+                )
 
     # H3-12: GEO SPATIAL LAYOUT purity
     gm = GEO_BLOCK_RE.search(outside_dialogue)
@@ -402,7 +579,7 @@ def lint_sequence_continuity(segments: Sequence[tuple[str, str]], report: LintRe
             )
 
 
-def lint_jobs_json(path: Path, report: LintReport, audio_mode: AudioMode) -> None:
+def lint_jobs_json(path: Path, report: LintReport, audio_mode: AudioMode, v41: bool = False) -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
     jobs = data if isinstance(data, list) else data.get("jobs") or data.get("segments") or []
     ordered: list[tuple[str, str]] = []
@@ -429,6 +606,7 @@ def lint_jobs_json(path: Path, report: LintReport, audio_mode: AudioMode) -> Non
             refs=refs,
             ref_image_size=ref_size,
             has_scene_ref=has_scene,
+            v41=v41,
         )
         ordered.append((name, prompt))
     lint_sequence_continuity(ordered, report)
@@ -447,10 +625,11 @@ def collect_paths(raw_paths: Iterable[str]) -> list[Path]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="H3 v3.6 typed prompt & jobs linter.")
+    ap = argparse.ArgumentParser(description="H3 v3.6 / v4.1 typed prompt & jobs linter.")
     ap.add_argument("paths", nargs="+", help="Prompt files (.md/.txt), jobs.json, or directory")
     ap.add_argument("--audio-mode", choices=[m.value for m in AudioMode], default=AudioMode.SFX_ONLY.value)
     ap.add_argument("--has-scene-ref", choices=["auto", "true", "false"], default="auto")
+    ap.add_argument("--v41", action="store_true", help="Enforce Official 6-Section Ref2VA & Native Camera v4.1 rules")
     ap.add_argument("--json", action="store_true", help="Emit machine-readable JSON report")
     args = ap.parse_args(argv)
 
@@ -464,10 +643,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             report.add("H3-00", Severity.ERROR, str(p), "File not found.")
             continue
         if p.suffix.lower() == ".json":
-            lint_jobs_json(p, report, audio_mode)
+            lint_jobs_json(p, report, audio_mode, v41=args.v41)
         else:
             txt = p.read_text(encoding="utf-8")
-            lint_prompt_text(txt, p.name, report, audio_mode=audio_mode, has_scene_ref=has_scene_override)
+            lint_prompt_text(txt, p.name, report, audio_mode=audio_mode, has_scene_ref=has_scene_override, v41=args.v41)
             ordered_text_files.append((p.name, txt))
 
     if len(ordered_text_files) > 1:

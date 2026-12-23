@@ -42,7 +42,14 @@ def is_turnaround_grey(frame):
     return float(strip1.mean()) > 0.65 and float(strip2.mean()) > 0.65
 
 
-def smart_stitch_clips(clip_paths, out_mp4, width=1344, height=768):
+def smart_stitch_clips(clip_paths, out_mp4, width=None, height=None):
+    if (width is None or height is None) and clip_paths:
+        wh = subprocess.check_output([
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height", "-of", "csv=p=0", clip_paths[0]
+        ]).decode().strip().split(",")
+        width = width or int(wh[0])
+        height = height or int(wh[1])
     report = []
     trimmed_files = []
     tmp_dir = tempfile.mkdtemp(prefix="qc_trim_v33_")
@@ -69,6 +76,7 @@ def smart_stitch_clips(clip_paths, out_mp4, width=1344, height=768):
             reason = f"turnaround_leak_trimmed@{trim_in:.2f}s"
         else:
             # 2) Early hard reference-plate flash jump in [0.25s .. 1.45s]
+            jumped = False
             for j in range(5, min(35, len(diffs))):
                 pre_motion = float(diffs[:j].mean()) if j > 0 else 0.0
                 if diffs[j] > 26.0 and pre_motion < 5.2:
@@ -76,7 +84,15 @@ def smart_stitch_clips(clip_paths, out_mp4, width=1344, height=768):
                     if audio_rms_window(src, 0.0, cand_t) < -23.0:
                         trim_in = max(trim_in, cand_t)
                         reason = f"static_plate_flash_trimmed@{trim_in:.2f}s(jump={diffs[j]:.1f})"
+                        jumped = True
                         break
+            # 3) v4.1 Slow-start acceleration ramp trim (@ailker & EXP3 verified: first 0.45s < 78% of 0.5-1.6s velocity)
+            if not jumped and idx > 1 and len(diffs) >= 36:
+                v_head = float(diffs[:11].mean())
+                v_steady = float(diffs[12:36].mean())
+                if v_steady > 3.5 and v_head < 0.78 * v_steady and audio_rms_window(src, 0.0, 0.45) < -23.0:
+                    trim_in = max(trim_in, 0.42)
+                    reason = f"slow_start_ramp_trimmed@{trim_in:.2f}s({v_head:.1f}->{v_steady:.1f})"
 
         eff_dur = max(1.0, round(trim_out - trim_in, 3))
         fade_out_st = max(0.0, round(eff_dur - 0.08, 3))
@@ -107,6 +123,8 @@ def smart_stitch_clips(clip_paths, out_mp4, width=1344, height=768):
     rep_path = os.path.splitext(out_mp4)[0] + "_qc_report.json"
     json.dump(report, open(rep_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print(f"[QC STITCH v3.3 DONE] {out_mp4} ({os.path.getsize(out_mp4)/1e6:.1f} MB) -> {rep_path}")
+    import shutil
+    shutil.rmtree(tmp_dir, ignore_errors=True)
     return report
 
 

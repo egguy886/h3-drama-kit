@@ -84,6 +84,7 @@ class PromptLintTests(unittest.TestCase):
             ("H3-04-TV-DRAMA-TAG", "Shot in glossy Ming-dynasty TV drama lighting."),
             ("H3-04-CLONE-CROWD", "Out-of-focus sailors watch silently behind the mast."),
             ("H3-04-MOUTH-OBJECT", "A bright yellow ginger slice rests visibly between her lips."),
+            ("H3-04-CURVED-WEAPON", "The masked raider swings a curved saber downward."),
         ]
         for expected_code, snippet in cases:
             with self.subTest(code=expected_code):
@@ -248,6 +249,104 @@ class PromptLintTests(unittest.TestCase):
         sl.break_lint("E01", plan, warns, errs)
         self.assertTrue(any("僵化词" in w for w in warns), f"Expected freeze warning, got {warns}")
         self.assertFalse(any("仅尸体/装昏用 completely frozen" in w for w in warns))
+
+    def test_h3_19_white_eye_bleed_and_h3_20_cough_blood_blade_sfx(self) -> None:
+        # H3-19: Milky-white blind eyes in masked-assassin combat without dark-eye anchor -> ERROR
+        rep19 = pl.LintReport()
+        bleed_prompt = make_clean_prompt(
+            extra="\n[Shot 4 12.0s-15.0s] Tight two-shot as <Picture 2> with pale milky-white blind eyes strikes the black-masked assassin across the jaw.\n"
+        )
+        pl.lint_prompt_text(bleed_prompt, "bleed.md", rep19)
+        self.assertIn("H3-19", {f.code for f in rep19.errors})
+
+        # Fixed with natural dark-brown eyes anchor -> no H3-19
+        rep19_ok = pl.LintReport()
+        safe_prompt = make_clean_prompt(
+            extra="\n[Shot 4 12.0s-15.0s] Tight two-shot as <Picture 2> strikes the black-masked assassin whose natural dark-brown eyes squeeze shut in pain.\n"
+        )
+        pl.lint_prompt_text(safe_prompt, "safe.md", rep19_ok)
+        self.assertNotIn("H3-19", {f.code for f in rep19_ok.errors})
+
+        # H3-20: Coughing blood mixed with blade clash in same shot -> ERROR
+        rep20 = pl.LintReport()
+        cough_bad = make_clean_prompt(
+            extra="\n[Shot 4 12.0s-15.0s] Tight close-up as <Picture 2> drops his steel blade clashing on oak planks while coughing dark blood.\n"
+        )
+        pl.lint_prompt_text(cough_bad, "cough_bad.md", rep20)
+        self.assertIn("H3-20", {f.code for f in rep20.errors})
+
+        # H3-20: Unseparated soundscape clause mixing steel clash and coughing blood -> ERROR
+        rep20_snd = pl.LintReport()
+        snd_bad = make_clean_prompt().replace(
+            "overall_soundscape: Ocean swells creaking hull timbers, heavy rain overhead, iron blade clash sparks, crackling oil-lamp wick.",
+            "overall_soundscape: Ringing steel blade clash sparks and hoarse male coughing dark blood.",
+        )
+        pl.lint_prompt_text(snd_bad, "snd_bad.md", rep20_snd)
+        self.assertIn("H3-20", {f.code for f in rep20_snd.errors})
+
+    def test_v41_official_6section_and_camera_rules(self) -> None:
+        v41_clean = """r34l1sm
+subject_definitions:
+<Subject 1> is Jiang Wuyin, the sea captain in <Picture 1>, with two silver-white temple strands, matte-black tunic, and crimson waist sash.
+<Subject 2> is Shen Que, the tall blind warrior in <Picture 2>, with messy dark hair, pale blind eyes, black robe, and hemp wrist wraps.
+<Subject 3> is the harbor spy in <Picture 3>, with natural dark-brown eyes and dark spy garb.
+<Audio 1> is the voice-timbre reference for <Subject 1> (S1).
+
+summary:
+[reference generation + audio reference] On a mist-veiled timber pier at dawn, <Subject 3> stalks <Subject 1> and <Subject 2> from behind a piling; a rack focus and fast whip pan capture <Subject 2> rattling his wrist links before <Subject 1> (S1) orders restraint using <Audio 1>.
+
+retention_analysis:
+<Subject 1> (appears in [Shot 1], [Shot 3]): fully_preserved - face, silver temple strands, black tunic, and crimson sash from <Picture 1> stay locked.
+<Subject 2> (appears in [Shot 1], [Shot 2], [Shot 3]): fully_preserved - tall build, pale blind eyes, black robe, and hemp wrist wraps from <Picture 2> stay locked.
+<Subject 3> (appears in [Shot 1], [Shot 2]): fully_preserved - dark spy outfit and natural dark-brown eyes from <Picture 3> stay locked.
+<Audio 1>: reference - guides <Subject 1>'s calm authoritative Mandarin voice.
+
+detailed_description:
+Live-action raw 35mm cinema negative aesthetic, misty cool dawn light from screen-left over wet pier timber, clean empty dark planks along the bottom frame edge.
+[Shot 1] A medium-wide shot holds two distinct depth planes along a narrow wet timber pier over dark harbor water: <Subject 3> with natural dark-brown eyes crouches close to camera at screen-right in sharp focus behind a weathered wooden post, while <Subject 1> and <Subject 2> walk steadily forward through sea mist in the soft background. The camera holds a static shot as the focus racks smoothly from <Subject 3> to <Subject 2>, and <Subject 3> falls into soft blur as <Subject 2> resolves sharply.
+[Shot 2] At 00:05.200, the shot cuts to a medium shot framed on <Subject 2> flexing his hemp-wrapped right forearm with a deep guttural growl and muffled iron rattle; the camera then whip pans right away from <Subject 2> across blurred pier posts and lands on <Subject 3> stumbling backward into a timber piling as his expression shifts from stealthy focus into wide-eyed panic. The shot ends held squarely on <Subject 3> through the cut.
+[Shot 3] At 00:10.000, the shot cuts to a medium close-up as the camera tracks backward ahead of <Subject 1>, dark hanging mooring ropes near the lens sweeping outward past the left frame edge. Walking steadily forward, <Subject 1> (S1)'s expression shifts from cool vigilance into quiet authority as she speaks in the low calm voice referenced from <Audio 1>, <d>[Chinese] 阿奴，收敛些。</d> Half a pace behind her shoulder, <Subject 2> lowers his tensed wrist near her sash, holding steady through the final frame.
+
+overall_soundscape:
+Harbor swells sloshing against wet timber pilings, furtive boots on damp wood, a deep guttural male growl, heavy iron links rattling under damp cloth, startled body thudding into timber, and steady sea boots striding forward.
+
+non_diegetic_music:
+N/A
+"""
+        rep_ok = pl.LintReport()
+        pl.lint_prompt_text(
+            v41_clean,
+            "v41_ok.md",
+            rep_ok,
+            refs=["C01-DRY.png", "C02-DRY.png", "C-ASSASSIN.png"],
+            ref_image_size="max",
+            v41=True,
+        )
+        self.assertTrue(rep_ok.ok, f"Unexpected v41 errors: {rep_ok.errors}")
+        self.assertEqual(rep_ok.warnings, [], f"Unexpected v41 warnings: {rep_ok.warnings}")
+
+        # Violate H3-21 (bracket timestamp), H3-22 (<Picture 1> in shot + missing speaker ID), H3-23 (cosmetic 85mm), H3-04 (stands motionless)
+        v41_bad = (
+            v41_clean.replace("[Shot 1]", "[Shot 1 00.0s-05.2s]")
+            .replace("<Subject 1> (S1)", "<Picture 1>")
+            .replace("a medium close-up", "an 85mm medium close-up")
+            .replace("Walking steadily forward,", "He stands motionless,")
+        )
+        rep_bad = pl.LintReport()
+        pl.lint_prompt_text(
+            v41_bad,
+            "v41_bad.md",
+            rep_bad,
+            refs=["C01-DRY.png", "C02-DRY.png", "C-ASSASSIN.png"],
+            ref_image_size="max",
+            v41=True,
+        )
+        err_codes = {f.code for f in rep_bad.errors}
+        warn_codes = {f.code for f in rep_bad.warnings}
+        self.assertIn("H3-21", err_codes)
+        self.assertIn("H3-22", err_codes)
+        self.assertIn("H3-04-PUPPET-FREEZE", err_codes)
+        self.assertIn("H3-23", warn_codes)
 
 
 if __name__ == "__main__":

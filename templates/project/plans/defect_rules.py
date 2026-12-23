@@ -1,4 +1,4 @@
-"""画面缺陷与空间防穿帮写作规则 v2.1（编译前拦截：含单镜单形态 S04 与感官外化 S05）。pw.seg() 调用 defect_check。"""
+"""画面缺陷与空间防穿帮写作规则 v2.2（编译前拦截：含单镜单形态 S04、感官外化 S05、防白瞳跨角色串色 S06、防弯刀柄几何污染 S07、吐血镜禁刀剑音效词 S08）。pw.seg() 调用 defect_check。"""
 import json, os, re
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEVEL = {
@@ -7,6 +7,7 @@ LEVEL = {
     "L12": "warn", "L13": "warn", "H01": "warn", "L04b": "err", "H02": "warn",
     "L14": "err", "W2": "warn", "W3": "warn",
     "S01": "err", "S02": "err", "S03": "err", "S04": "err", "S05": "warn",
+    "S06": "err", "S07": "err", "S08": "err",
 }  # SKILL_SYNC_LEVEL
 
 ERRS = []
@@ -45,6 +46,13 @@ R = {
  "S04o": re.compile(r"\b(?:drops? open|falls? open|spills? open|unfolds?|opens?)\b[^.]{0,65}\brevealing\b", re.I),
  "S05e": re.compile(r"\b(?:closed eyes|eyes closed)\b[^.]{0,80}\b(?:inhal\w*|smell\w*|scent|sniff\w*|listen\w*)|\b(?:inhal\w*|smell\w*|scent|sniff\w*)\b[^.]{0,80}\b(?:closed eyes|eyes closed)\b", re.I),
  "S05ok": re.compile(r"\b(?:fingertips?|two fingers|index finger|scrapes?|wipes?|dabs?|pinches?|brings? [^.]{0,25}to (?:her|his) (?:nose|nostrils))\b", re.I),
+ # v2.2 新增实战防串色/防弯柄/防吐血混剑音硬拦截
+ "S06w": re.compile(r"\b(?:milky[- ]white|pale[- ]white|chalk[- ]white|pure[- ]white|ghastly[- ]white|clouded[- ]white|white)\s+(?:blind\s+)?(?:eyes?|pupils?|irises?|corneas?)\b|\bblind\s+white\s+(?:eyes?|pupils?|irises?)\b", re.I),
+ "S06opp": re.compile(r"\b(?:assassins?|raiders?|bandits?|henchm[ae]n|pirates?|attackers?|mercenar(?:y|ies)|thugs?|black[- ]masked|masked\s+men|two[- ]shot)\b", re.I),
+ "S06ok": re.compile(r"\b(?:natural|normal)\s+dark(?:[- ]brown)?\s+eyes\b|\bdark(?:[- ]brown)?\s+eyes\s+squeez(?:e|ed|ing)\s+shut\b|\bsolitary\s+close-up\b|\bsolo\s+close-up\b", re.I),
+ "S07": re.compile(r"\bcurved\s+(?:saber|sabre|sword|blade|dagger|knife|scimitar|katana|steel|weapon|hilt|handle)s?\b", re.I),
+ "S08b": re.compile(r"\b(?:cough(?:s|ed|ing)?|spit(?:s|ting|ted)?|vomit(?:s|ed|ing)?|retch(?:es|ed|ing)?|spew(?:s|ed|ing)?|hack(?:s|ed|ing)?)\b[^.\n;]{0,35}\bblood\b", re.I),
+ "S08w": re.compile(r"\b(?:saber|sabre|sword|blade|dagger|knife|hatchet|spear|steel|clash\w*|clang\w*|slash\w*|unsheath\w*|sheath\w*|ringing\s+metal)\b", re.I),
 }
 GARMENTS = re.compile(r"\b(white (?:dress )?shirt|navy suit|dark suit|suit jacket|T-shirt|t-shirt|tank top|sweater|sweatshirt|hoodie|turtleneck|pajamas|robe|dress|blazer|cardigan)\b", re.I)
 
@@ -118,3 +126,16 @@ def defect_check(sid, shots, props, cast):
         # v2.1 S05: 活人无媒介闭眼闻香/听风谜语人告警
         if not R["S02e"].search(t) and "unconscious" not in t.lower() and R["S05e"].search(t) and not R["S05ok"].search(t):
             warn("S05", k, "活人无物理媒介原地闭眼闻香/听风易像犯困发呆；请改为睁眼警觉 + 手指刮缆绳水渍/捻物凑鼻等可见物理媒介")
+        # v2.2 S06: 防白瞳跨角色串色（多人打斗/对手同镜禁写 white eyes/pupils，除非锚定对手深棕黑眼或单人特写）
+        mw = R["S06w"].search(t)
+        if mw and (R["S06opp"].search(t) or (n_cast >= 2 and _HIT_OK.search(t))) and not R["S06ok"].search(t):
+            err("S06", k, f"多人打斗/对手同框镜写了白瞳词「{mw.group(0)}」，H3 会把对手眼睛也串色成白眼；盲瞳交给角色母图 ref_image_size=max，并显式写死对手 'natural dark-brown eyes / normal dark eyes squeeze shut'")
+        # v2.2 S07: 防弯刀柄几何污染（curved saber/blade 会连木刀柄一起掰弯成香蕉柄）
+        mc = R["S07"].search(t)
+        if mc:
+            err("S07", k, f"写了弯刃词「{mc.group(0)}」，H3 会连同木刀柄一起掰弯成香蕉状；请改为 'rigid straight Ming steel blade with a straight cord-wrapped hardwood hilt'")
+        # v2.2 S08: 吐血/咳血镜头禁混刀剑金属词（防吐血时配出金属挥剑音效）
+        mb = R["S08b"].search(t)
+        mwep = R["S08w"].search(t) if mb else None
+        if mb and mwep:
+            err("S08", k, f"吐血/咳血镜「{mb.group(0)}」同镜混入兵器/金属词「{mwep.group(0)}」，H3 会在吐血时生成挥剑金属声；请将吐血拆为无兵器词的独立镜头并分段隔离音效")
