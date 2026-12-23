@@ -455,7 +455,7 @@ def cinema_stitch(
         fv.append(
             f"[{i}:v]trim=start={c['v_in']:.4f}:end={c['v_out']:.4f},setpts=PTS-STARTPTS,"
             f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
-            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS},format=yuv420p{cm}[v{i}]"
+            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS},settb=1/{FPS},format=yuv420p{cm}[v{i}]"
         )
 
         # Exact zero-drift audio window: [v_in - dJ, v_out + ov_after + dL] placed at (t0 - dJ)
@@ -521,11 +521,11 @@ def cinema_stitch(
                 offset = round(cur_len - ov, 4)
                 fv.append(
                     f"[{cur_lbl}][{nxt_lbl}]xfade=transition={seams[i]['xfade']}:"
-                    f"duration={ov:.4f}:offset={offset:.4f}[{out_lbl}]"
+                    f"duration={ov:.4f}:offset={offset:.4f},settb=1/{FPS}[{out_lbl}]"
                 )
                 cur_len = round(cur_len + clips[i + 1]["v_len"] - ov, 4)
             else:
-                fv.append(f"[{cur_lbl}][{nxt_lbl}]concat=n=2:v=1:a=0[{out_lbl}]")
+                fv.append(f"[{cur_lbl}][{nxt_lbl}]concat=n=2:v=1:a=0,settb=1/{FPS}[{out_lbl}]")
                 cur_len = round(cur_len + clips[i + 1]["v_len"], 4)
             cur_lbl = out_lbl
 
